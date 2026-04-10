@@ -1,0 +1,158 @@
+<%- include('header') %>
+<fieldset class="layui-elem-field layui-field-title" style="margin-top: 20px;">
+  <legend>聊天室管理</legend>
+</fieldset>
+
+<div style="padding-bottom: 10px;">
+  <button class="layui-btn" id="btnAddRoom">创建聊天室</button>
+</div>
+
+<table id="roomTable" lay-filter="roomTable"></table>
+
+<!-- 添加聊天室表单 -->
+<form id="addRoomForm" class="layui-form" style="display:none; padding: 20px;">
+  <div class="layui-form-item">
+    <label class="layui-form-label">聊天室名</label>
+    <div class="layui-input-block">
+      <input type="text" name="name" required lay-verify="required" placeholder="请输入聊天室名称" autocomplete="off" class="layui-input">
+    </div>
+  </div>
+  <div class="layui-form-item" pane>
+    <label class="layui-form-label">设为私密</label>
+    <div class="layui-input-block">
+      <input type="checkbox" name="isPrivate" lay-skin="switch" lay-text="是|否" lay-filter="privateSwitch">
+    </div>
+  </div>
+  <div class="layui-form-item" id="usersSelectDiv" style="display:none;">
+    <label class="layui-form-label">允许用户</label>
+    <div class="layui-input-block" id="usersCheckboxGroup">
+      <!-- checkboxes will be populated here -->
+    </div>
+  </div>
+  <div class="layui-form-item">
+    <div class="layui-input-block">
+      <button class="layui-btn" lay-submit lay-filter="submitAddRoom">立即提交</button>
+    </div>
+  </div>
+</form>
+
+<script type="text/html" id="barDemo">
+  <a class="layui-btn layui-btn-danger layui-btn-xs" lay-event="del">删除</a>
+</script>
+
+<%- include('footer') %>
+<script>
+layui.use(['table', 'form', 'layer'], function(){
+  var table = layui.table;
+  var form = layui.form;
+  var layer = layui.layer;
+
+  // 渲染表格
+  table.render({
+    elem: '#roomTable'
+    ,url: '/admin/api/rooms'
+    ,cols: [[
+      {field: 'name', title: '聊天室名称', width:200}
+      ,{field: 'isPrivate', title: '类型', width:100, templet: function(d){
+          return d.isPrivate ? '<span style="color:red">私密</span>' : '<span style="color:green">公共</span>';
+      }}
+      ,{field: 'allowedUsers', title: '允许用户 (私密可见)', templet: function(d){
+          if (!d.isPrivate) return '-';
+          if (!d.allowedUsers || d.allowedUsers.length === 0) return '无';
+          return d.allowedUsers.map(function(u){ return u.username; }).join(', ');
+      }}
+      ,{field: 'createdAt', title: '创建时间', width: 200, templet: function(d){
+          return new Date(d.createdAt).toLocaleString();
+      }}
+      ,{fixed: 'right', title:'操作', toolbar: '#barDemo', width:100}
+    ]]
+  });
+
+  // 监听行工具事件
+  table.on('tool(roomTable)', function(obj){
+    var data = obj.data;
+    if(obj.event === 'del'){
+      if (data.name === '公共聊天室') {
+          return layer.msg('默认公共聊天室不可删除');
+      }
+      layer.confirm('真的删除此聊天室么', function(index){
+        $.ajax({
+            url: '/admin/api/rooms/' + data._id,
+            type: 'DELETE',
+            success: function(res) {
+                if(res.code === 0) {
+                    obj.del();
+                    layer.close(index);
+                    layer.msg('删除成功');
+                } else {
+                    layer.msg(res.msg);
+                }
+            }
+        });
+      });
+    }
+  });
+
+  // 加载用户列表用于复选框
+  var loadUsers = function() {
+      $.get('/admin/api/users/all', function(res) {
+          if (res.code === 0) {
+              var html = '';
+              res.data.forEach(function(u) {
+                  html += '<input type="checkbox" name="allowedUsers" value="'+u._id+'" title="'+u.username+'">';
+              });
+              $('#usersCheckboxGroup').html(html);
+              form.render('checkbox');
+          }
+      });
+  };
+
+  form.on('switch(privateSwitch)', function(data){
+      if(data.elem.checked){
+          $('#usersSelectDiv').show();
+      } else {
+          $('#usersSelectDiv').hide();
+      }
+  });
+
+  $('#btnAddRoom').on('click', function(){
+    loadUsers();
+    $('#addRoomForm').show();
+    layer.open({
+      type: 1,
+      title: '创建聊天室',
+      area: ['500px', '400px'],
+      shade: 0,
+      content: $('#addRoomForm'),
+      cancel: function(){
+        $('#addRoomForm').hide();
+      }
+    });
+  });
+
+  form.on('submit(submitAddRoom)', function(data){
+    // 获取选中的checkbox数组
+    var allowedUsers = [];
+    $("input:checkbox[name='allowedUsers']:checked").each(function() {
+        allowedUsers.push($(this).val());
+    });
+    
+    var submitData = data.field;
+    submitData.allowedUsers = allowedUsers;
+
+    $.post('/admin/api/rooms', submitData, function(res){
+      if(res.code === 0){
+        layer.msg('添加成功');
+        layer.closeAll('page');
+        table.reload('roomTable');
+        $('#addRoomForm')[0].reset();
+        $('#usersSelectDiv').hide();
+        $('#addRoomForm').hide();
+      } else {
+        layer.msg(res.msg);
+      }
+    });
+    return false;
+  });
+});
+</script>

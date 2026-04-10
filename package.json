@@ -1,0 +1,12 @@
+{
+  "name": "imhome",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n backend,frontend -c blue,green \"npm --prefix backend run dev\" \"npm --prefix frontend run serve\"",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run serve"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
